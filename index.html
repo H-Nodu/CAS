@@ -153,6 +153,9 @@ h2.sec{font-size:13px;color:var(--muted);text-transform:uppercase;letter-spacing
 .starbtn{background:var(--panel2);border:1px solid var(--line);color:var(--muted);border-radius:10px;
   padding:6px 10px;font-size:13px;font-family:inherit;white-space:nowrap;cursor:pointer}
 .starbtn.on{background:var(--warnbg);border-color:var(--warn);color:var(--warn);font-weight:700}
+#footmid{min-width:0}
+#footmid>div{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#prevBtn,#showBtn,#nextBtn{white-space:nowrap;flex-shrink:0}
 .pagejump{max-width:100%;background:var(--panel2);border:1px solid var(--line);color:var(--txt);
   border-radius:10px;padding:8px 6px;font-size:16px;font-family:inherit;cursor:pointer}
 .btn{background:var(--panel2);border:1px solid var(--line);color:var(--txt);border-radius:10px;
@@ -464,12 +467,12 @@ function toggleStar(){
   saveStars();renderStar(q);renderFootmid();
   toast(stars[q.num]?`#${q.num} に印を付けました`:`#${q.num} の印を外しました`);
 }
-// 全問モードではプルダウンで問題番号を選んで移動できる
+// プルダウンで問題を選んで移動できる（全問モードは番号、ほかは「何問目・番号」）
 function renderFootmid(){
   const fm=$("#footmid"),total=session.list.length;
-  if(session.mode!=="all"){fm.textContent=`${session.i+1} / ${total}（${modeLabel(session.mode)}）`;return;}
-  const last=session.list[total-1];
-  fm.innerHTML=`<select class="pagejump" aria-label="問題番号を選んで移動">${session.list.map((n,i)=>`<option value="${i}">#${n} / ${last}${stars[n]?" ★":""}</option>`).join("")}</select>`;
+  const all=session.mode==="all",last=session.list[total-1];
+  const label=(n,i)=>(all?`#${n} / ${last}`:`${i+1} / ${total}（#${n}）`)+(stars[n]?" ★":"");
+  fm.innerHTML=(all?"":`<div>${escapeHtml(modeLabel(session.mode))}</div>`)+`<select class="pagejump" aria-label="問題番号を選んで移動">${session.list.map((n,i)=>`<option value="${i}">${label(n,i)}</option>`).join("")}</select>`;
   const sel=fm.querySelector("select");
   sel.value=session.i;
   sel.onchange=()=>{session.i=Number(sel.value);save(STATEKEY,session);renderStudy();};
