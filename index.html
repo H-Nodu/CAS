@@ -104,6 +104,11 @@ h2.sec{font-size:13px;color:var(--muted);text-transform:uppercase;letter-spacing
 .footbar{position:fixed;left:0;right:0;bottom:0;background:var(--panel);border-top:1px solid var(--line);
   padding:10px 12px calc(10px + env(safe-area-inset-bottom));display:flex;gap:8px;align-items:center;z-index:30}
 .footbar .mid{flex:1;text-align:center;font-size:13px;color:var(--muted)}
+.starbtn{background:var(--panel2);border:1px solid var(--line);color:var(--muted);border-radius:10px;
+  padding:6px 10px;font-size:13px;font-family:inherit;white-space:nowrap;cursor:pointer}
+.starbtn.on{background:var(--warnbg);border-color:var(--warn);color:var(--warn);font-weight:700}
+.pagejump{max-width:100%;background:var(--panel2);border:1px solid var(--line);color:var(--txt);
+  border-radius:10px;padding:8px 6px;font-size:16px;font-family:inherit;cursor:pointer}
 .btn{background:var(--panel2);border:1px solid var(--line);color:var(--txt);border-radius:10px;
   padding:10px 14px;font-size:14px;font-weight:600;cursor:pointer}
 .btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
@@ -151,7 +156,7 @@ kbd{background:var(--panel2);border:1px solid var(--line);border-radius:6px;padd
 
     <h2 class="sec">学習モード</h2>
     <div class="menu">
-      <button data-mode="all" class="full"><span>📚 全問モード</span><span class="d">1番から順番に全問を解く</span></button>
+      <button data-mode="all" class="full"><span>📚 全問モード</span><span class="d">1番から順番に全問を解く（番号を選んで移動可）</span></button>
       <button data-mode="shuffle"><span>🔀 シャッフル</span><span class="d">全問をランダム順で</span></button>
       <button data-mode="mcq"><span>☑️ 単一選択のみ</span><span class="d">1つ選ぶ問題だけ</span></button>
       <button data-mode="multi"><span>✅ 複数選択のみ</span><span class="d">複数選ぶ問題だけ</span></button>
@@ -163,6 +168,7 @@ kbd{background:var(--panel2);border:1px solid var(--line);border-radius:6px;padd
 
     <h2 class="sec">復習</h2>
     <div class="menu">
+      <button data-mode="star" class="full"><span>⭐ 印を付けた問題だけ</span><span class="d" id="cnt-star"></span></button>
       <button data-mode="bad"><span>🔴 不正解だけ</span><span class="d" id="cnt-bad"></span></button>
       <button data-mode="warn"><span>🟡 あやふやだけ</span><span class="d" id="cnt-warn"></span></button>
       <button data-mode="badwarn" class="full"><span>🔁 要復習まとめ</span><span class="d" id="cnt-badwarn"></span></button>
@@ -184,6 +190,7 @@ kbd{background:var(--panel2);border:1px solid var(--line);border-radius:6px;padd
         <span class="qmeta" id="st-num"></span>
         <span class="spacer"></span>
         <span class="qmeta" id="st-prevgrade"></span>
+        <button class="starbtn" id="starBtn" aria-pressed="false">☆ 印を付ける</button>
       </div>
       <div class="qtext" id="st-q"></div>
       <div class="multi-note hidden" id="st-multinote"></div>
@@ -257,6 +264,9 @@ const STATEKEY = "cas005_session_v1";
 let prog = load(LSKEY, {}); // num -> {g:'ok'|'warn'|'bad', t:ts}
 const OVKEY = "cas005_expoverride_v1";
 let overrides = load(OVKEY, {}); // num -> custom explanation text
+const STARKEY = "cas005_stars_v1";
+let stars = load(STARKEY, {}); // num -> true（気になる問題の印）
+function saveStars(){save(STARKEY,stars);}
 function saveOv(){save(OVKEY,overrides);}
 function load(k,d){try{return JSON.parse(localStorage.getItem(k))||d}catch(e){return d}}
 function save(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}
@@ -283,6 +293,7 @@ function renderHome(){
   $("#prog").style.width=pct+"%";
   $("#progText").textContent=`${seen} / ${total} 問 学習済み（${pct}%）・未学習 ${total-seen} 問`;
   $("#seenInfo").textContent = seen? `最終学習: ${lastStudied()}` : "まだ学習していません";
+  $("#cnt-star").textContent=`${buildList("star").length} 問`;
   $("#cnt-bad").textContent=`${bad} 問`;
   $("#cnt-warn").textContent=`${warn} 問`;
   $("#cnt-badwarn").textContent=`${bad+warn} 問`;
@@ -311,7 +322,7 @@ function lastStudied(){let t=0;for(const n in prog)if(prog[n].t>t)t=prog[n].t;if
 
 function modeLabel(m){
   const map={all:"全問",shuffle:"シャッフル",mcq:"単一選択",multi:"複数選択",sim:"シミュレーション",
-    bad:"不正解の復習",warn:"あやふやの復習",badwarn:"要復習"};
+    bad:"不正解の復習",warn:"あやふやの復習",badwarn:"要復習",star:"印を付けた問題"};
   if(m&&m.startsWith("domain:"))return "ドメイン: "+(DOMAINS[m.split(":")[1]]||"");
   return map[m]||m;
 }
@@ -324,6 +335,7 @@ function buildList(mode){
   else if(mode==="mcq")list=Q.filter(q=>q.type==="mcq"&&!isMulti(q)).map(q=>q.num);
   else if(mode==="multi")list=Q.filter(q=>isMulti(q)).map(q=>q.num);
   else if(mode==="sim")list=Q.filter(q=>q.type==="sim").map(q=>q.num);
+  else if(mode==="star")list=Q.filter(q=>stars[q.num]).map(q=>q.num);
   else if(mode==="bad")list=Q.filter(q=>prog[q.num]&&prog[q.num].g==="bad").map(q=>q.num);
   else if(mode==="warn")list=Q.filter(q=>prog[q.num]&&prog[q.num].g==="warn").map(q=>q.num);
   else if(mode==="badwarn")list=Q.filter(q=>prog[q.num]&&(prog[q.num].g==="bad"||prog[q.num].g==="warn")).map(q=>q.num);
@@ -351,6 +363,7 @@ function renderStudy(){
   $("#st-num").textContent=`問 #${q.num}`;
   const pg=prog[q.num];
   $("#st-prevgrade").textContent=pg?({ok:"前回: 🟢",warn:"前回: 🟡",bad:"前回: 🔴"}[pg.g]||""):"";
+  renderStar(q);
   $("#st-q").textContent=q.question;
   // multi note
   const mn=$("#st-multinote");
@@ -374,9 +387,31 @@ function renderStudy(){
   $("#st-reveal").classList.remove("show");
   $("#showBtn").classList.remove("hidden");
   $("#nextBtn").classList.add("hidden");
-  $("#footmid").textContent=`${session.i+1} / ${session.list.length}（${modeLabel(session.mode)}）`;
+  renderFootmid();
   $("#prevBtn").disabled=session.i===0;
   window.scrollTo(0,0);
+}
+// ---- 気になる問題の印 ----
+function renderStar(q){
+  const on=!!stars[q.num],b=$("#starBtn");
+  b.textContent=on?"★ 印あり":"☆ 印を付ける";
+  b.classList.toggle("on",on);b.setAttribute("aria-pressed",on);
+}
+function toggleStar(){
+  const q=curQ();
+  if(stars[q.num])delete stars[q.num]; else stars[q.num]=true;
+  saveStars();renderStar(q);renderFootmid();
+  toast(stars[q.num]?`#${q.num} に印を付けました`:`#${q.num} の印を外しました`);
+}
+// 全問モードではプルダウンで問題番号を選んで移動できる
+function renderFootmid(){
+  const fm=$("#footmid"),total=session.list.length;
+  if(session.mode!=="all"){fm.textContent=`${session.i+1} / ${total}（${modeLabel(session.mode)}）`;return;}
+  const last=session.list[total-1];
+  fm.innerHTML=`<select class="pagejump" aria-label="問題番号を選んで移動">${session.list.map((n,i)=>`<option value="${i}">#${n} / ${last}${stars[n]?" ★":""}</option>`).join("")}</select>`;
+  const sel=fm.querySelector("select");
+  sel.value=session.i;
+  sel.onchange=()=>{session.i=Number(sel.value);save(STATEKEY,session);renderStudy();};
 }
 function escapeHtml(s){return (s||"").replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));}
 
@@ -519,7 +554,7 @@ function askAiPrompt(){
 
 // ---- data mgmt ----
 function exportData(){
-  const blob=new Blob([JSON.stringify({app:"cas005",v:1,exported:new Date().toISOString(),progress:prog,overrides:overrides},null,2)],{type:"application/json"});
+  const blob=new Blob([JSON.stringify({app:"cas005",v:1,exported:new Date().toISOString(),progress:prog,overrides:overrides,stars:stars},null,2)],{type:"application/json"});
   const a=document.createElement("a");a.href=URL.createObjectURL(blob);
   a.download=`cas005-progress-${new Date().toISOString().slice(0,10)}.json`;a.click();
   toast("バックアップを書き出しました");
@@ -529,6 +564,7 @@ function importData(file){
   r.onload=()=>{try{const o=JSON.parse(r.result);const p=o.progress||o;
     if(typeof p!=="object")throw 0;prog=p;saveProg();
     if(o.overrides&&typeof o.overrides==="object"){overrides=o.overrides;saveOv();}
+    if(o.stars&&typeof o.stars==="object"){stars=o.stars;saveStars();}
     renderHome();toast("進捗を復元しました");$("#data").classList.add("hidden");}
     catch(e){toast("ファイルを読み込めませんでした");}};
   r.readAsText(file);
@@ -539,6 +575,7 @@ $$(".menu [data-mode]").forEach(b=>b.onclick=()=>startMode(b.dataset.mode));
 $("#showBtn").onclick=reveal;
 $("#nextBtn").onclick=next;
 $("#prevBtn").onclick=prev;
+$("#starBtn").onclick=toggleStar;
 $$("#st-reveal .grade button").forEach(b=>b.onclick=()=>grade(b.dataset.g));
 $("#editExpBtn").onclick=enterEdit;
 $("#saveExpBtn").onclick=saveEdit;
@@ -555,7 +592,8 @@ $("#resetBtn").onclick=()=>{if(confirm("すべての学習進捗を削除しま�
 $("#jump").oninput=e=>doJump(e.target.value);
 document.addEventListener("keydown",e=>{
   if($("#study").classList.contains("hidden"))return;
-  if(e.target.tagName==="INPUT")return;
+  // 入力欄や解説編集の保存/キャンセルではショートカットを効かせない
+  if(e.target.closest("input,select,textarea,#st-editactions"))return;
   if(e.key==="Enter"||e.key===" "){e.preventDefault(); if(!session.revealed)reveal(); else next();}
   else if(e.key==="ArrowRight")next();
   else if(e.key==="ArrowLeft")prev();
